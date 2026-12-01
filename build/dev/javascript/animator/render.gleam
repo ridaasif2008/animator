@@ -34,11 +34,11 @@ pub fn set_drawing(paths: List(RenderPath)) -> Nil
 @external(javascript, "./canvas.mjs", "setSpeed")
 pub fn set_speed(rate: Float) -> Nil
 
-/// Jump the animation back to its start, where the canvas is empty.
+/// Jump the animation back to its start and begin playing the reveal.
 @external(javascript, "./canvas.mjs", "resetClock")
 pub fn reset_clock() -> Nil
 
-/// Jump to the finished frame so every path appears fully drawn.
+/// Jump to the finished frame and freeze playback (static editing).
 @external(javascript, "./canvas.mjs", "seekToEnd")
 pub fn seek_to_end() -> Nil
 

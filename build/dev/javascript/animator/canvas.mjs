@@ -73,16 +73,21 @@ export function setSpeed(r) {
   rate = r;
 }
 
-// Jump the animation back to the start (empty canvas).
+// When false, the clock is frozen (editing / finished frame). Animate turns it on.
+let playbackActive = false;
+
+// Jump the animation back to the start and start playing the reveal.
 export function resetClock() {
   clock = 0;
+  playbackActive = true;
 }
 
-// Jump to the finished frame so the full drawing is visible without animating.
+// Jump to the finished frame and freeze — edits should not keep animating.
 export function seekToEnd() {
   if (!drawing) return;
   const end = drawing.endClock;
   clock = end === Infinity ? clock : end;
+  playbackActive = false;
 }
 
 // When true, finished drawings restart instead of freezing (Creative Studio).
@@ -192,26 +197,34 @@ function frame(ts) {
   // Cap dt so a backgrounded/paused tab can't jump the clock far ahead.
   const dt = Math.min((ts - lastTs) / 1000, 0.1);
   lastTs = ts;
-  // Advance the reveal clock. Optional looping keeps speed meaningful in the
-  // Creative Studio; when loop is off, time clamps at the ends as before.
+  // Advance the reveal clock only while Animate playback is active. Edits call
+  // seekToEnd, which freezes on the finished frame until Animate is pressed again.
   if (!drawing) {
     requestAnimationFrame(frame);
     return;
   }
-  clock += dt * rate * TENTHS_PER_SECOND;
-  const end = drawing.endClock;
-  if (loopPlayback && end !== Infinity && end > 0 && rate !== 0) {
-    // Hold the finished frame (u === 1) for one tick before wrapping so fills
-    // and completed strokes are actually visible.
-    if (rate > 0 && clock > end) {
-      clock = 0;
-    } else if (rate < 0 && clock < 0) {
-      clock = end;
+  if (playbackActive) {
+    clock += dt * rate * TENTHS_PER_SECOND;
+    const end = drawing.endClock;
+    if (loopPlayback && end !== Infinity && end > 0 && rate !== 0) {
+      // Hold the finished frame (u === 1) for one tick before wrapping so fills
+      // and completed strokes are actually visible.
+      if (rate > 0 && clock > end) {
+        clock = 0;
+      } else if (rate < 0 && clock < 0) {
+        clock = end;
+      } else {
+        clock = clamp(clock, 0, end);
+      }
     } else {
       clock = clamp(clock, 0, end);
+      // Freeze when the reveal finishes so further edits stay static.
+      if (end !== Infinity && rate > 0 && clock >= end) {
+        playbackActive = false;
+      } else if (end !== Infinity && rate < 0 && clock <= 0) {
+        playbackActive = false;
+      }
     }
-  } else {
-    clock = clamp(clock, 0, end);
   }
   render();
   requestAnimationFrame(frame);

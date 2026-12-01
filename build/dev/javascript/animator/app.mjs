@@ -374,7 +374,7 @@ export const public_url = "https://ridaasif2008.github.io/animator/";
 /**
  * Set to True if you would like your app's URL included in the course gallery.
  */
-export const include_app_in_gallery = false;
+export const include_app_in_gallery = true;
 
 /**
  * A link to your video from Problem 14, which anyone with the link can watch.
@@ -384,7 +384,7 @@ export const video_url = "";
 /**
  * Set to True if you would like your video included in the course gallery.
  */
-export const include_video_in_gallery = false;
+export const include_video_in_gallery = true;
 
 function mount_studio_input(tool) {
   let _block;
@@ -2106,10 +2106,10 @@ export function update(model, msg) {
             "Pattern match failed, no pattern matched the value.",
             {
               value: $2,
-              start: 11434,
-              end: 11477,
-              pattern_start: 11445,
-              pattern_end: 11456
+              start: 11432,
+              end: 11475,
+              pattern_start: 11443,
+              pattern_end: 11454
             }
           )
         }
@@ -3396,10 +3396,10 @@ export function main() {
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 39607,
-        end: 39656,
-        pattern_start: 39618,
-        pattern_end: 39623
+        start: 39605,
+        end: 39654,
+        pattern_start: 39616,
+        pattern_end: 39621
       }
     )
   }
