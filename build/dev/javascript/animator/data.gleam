@@ -29,7 +29,13 @@ pub fn prompt_drawing_name() -> String
 // ── Library ───────────────────────────────────────────────────────────────────
 
 pub type Drawing {
-  Drawing(name: String, source: String, pieces: List(Piece))
+  Drawing(
+    name: String,
+    source: String,
+    pieces: List(Piece),
+    /// Original copied artwork kept under studio pieces ("" = none).
+    backdrop: String,
+  )
 }
 
 pub type Library {
@@ -79,7 +85,7 @@ fn protect_builtins(library: Library) -> Library {
   let with_canonical =
     list.map(library.drawings, fn(drawing) {
       case builtin_source(drawing.name) {
-        Ok(source) -> Drawing(drawing.name, source, [])
+        Ok(source) -> Drawing(drawing.name, source, [], "")
         Error(Nil) -> drawing
       }
     })
@@ -89,7 +95,7 @@ fn protect_builtins(library: Library) -> Library {
       let #(name, source) = entry
       case list.contains(existing_names, name) {
         True -> Error(Nil)
-        False -> Ok(Drawing(name, source, []))
+        False -> Ok(Drawing(name, source, [], ""))
       }
     })
   Library(..library, drawings: list.append(with_canonical, missing))
@@ -120,12 +126,21 @@ pub fn current_pieces(library: Library) -> List(Piece) {
   }
 }
 
-/// Replace the current drawing's source and studio pieces.
+/// Copied starter artwork kept under studio edits ("" if none).
+pub fn current_backdrop(library: Library) -> String {
+  case find_drawing(library, library.current) {
+    Ok(drawing) -> drawing.backdrop
+    Error(Nil) -> ""
+  }
+}
+
+/// Replace the current drawing's source, studio pieces, and backdrop.
 /// Built-in starters are immutable — returns the library unchanged.
 pub fn update_current(
   library: Library,
   source: String,
   pieces: List(Piece),
+  backdrop: String,
 ) -> Library {
   case is_builtin(library.current) {
     True -> library
@@ -133,7 +148,13 @@ pub fn update_current(
       let drawings =
         list.map(library.drawings, fn(drawing) {
           case drawing.name == library.current {
-            True -> Drawing(..drawing, source: source, pieces: pieces)
+            True ->
+              Drawing(
+                ..drawing,
+                source: source,
+                pieces: pieces,
+                backdrop: backdrop,
+              )
             False -> drawing
           }
         })
@@ -144,10 +165,9 @@ pub fn update_current(
 
 /// Replace the current drawing's source (keeps the same selection).
 /// Built-in starters are immutable — returns the library unchanged.
-/// Clears studio pieces when the source is rewritten from outside the studio,
-/// unless `pieces` are passed via `update_current`.
+/// Clears studio pieces/backdrop when rewritten from outside the studio.
 pub fn update_current_source(library: Library, source: String) -> Library {
-  update_current(library, source, [])
+  update_current(library, source, [], "")
 }
 
 /// Select an existing drawing by name. No-op if the name is unknown.
@@ -161,22 +181,32 @@ pub fn select(library: Library, name: String) -> Library {
 /// Add a new named drawing (or select it if the name already exists) and make
 /// it current.
 pub fn add_drawing(library: Library, name: String, source: String) -> Library {
-  add_drawing_with_pieces(library, name, source, [])
+  add_drawing_full(library, name, source, [], "")
 }
 
-/// Like `add_drawing`, but keeps Creative Studio pieces (used when copying).
+/// Like `add_drawing`, but keeps Creative Studio pieces and optional backdrop.
 pub fn add_drawing_with_pieces(
   library: Library,
   name: String,
   source: String,
   pieces: List(Piece),
 ) -> Library {
+  add_drawing_full(library, name, source, pieces, "")
+}
+
+pub fn add_drawing_full(
+  library: Library,
+  name: String,
+  source: String,
+  pieces: List(Piece),
+  backdrop: String,
+) -> Library {
   case find_drawing(library, name) {
     Ok(_) -> Library(..library, current: name)
     Error(Nil) ->
       Library(
         drawings: list.append(library.drawings, [
-          Drawing(name, source, pieces),
+          Drawing(name, source, pieces, backdrop),
         ]),
         current: name,
       )
@@ -212,7 +242,7 @@ pub fn delete_current(library: Library) -> Library {
 
 fn next_after(drawings: List(Drawing), name: String) -> Result(String, Nil) {
   case drawings {
-    [Drawing(n, _, _), Drawing(following, _, _), ..] if n == name ->
+    [Drawing(n, _, _, _), Drawing(following, _, _, _), ..] if n == name ->
       Ok(following)
     [_, ..rest] -> next_after(rest, name)
     [] -> Error(Nil)
@@ -232,7 +262,7 @@ fn from_examples() -> Library {
   let drawings =
     list.map(examples.all, fn(entry) {
       let #(name, source) = entry
-      Drawing(name, source, [])
+      Drawing(name, source, [], "")
     })
   let current = case list.first(drawings) {
     Ok(drawing) -> drawing.name
@@ -265,6 +295,7 @@ fn encode_library(library: Library) -> String {
           #("name", json.string(drawing.name)),
           #("source", json.string(drawing.source)),
           #("pieces", json.array(drawing.pieces, studio.encode_piece)),
+          #("backdrop", json.string(drawing.backdrop)),
         ])
       }),
     ),
@@ -281,7 +312,8 @@ fn decode_library(raw: String) -> Result(Library, Nil) {
       [],
       decode.list(studio.piece_decoder()),
     )
-    decode.success(Drawing(name, source, pieces))
+    use backdrop <- decode.optional_field("backdrop", "", decode.string)
+    decode.success(Drawing(name, source, pieces, backdrop))
   }
   let library_decoder = {
     use current <- decode.field("current", decode.string)

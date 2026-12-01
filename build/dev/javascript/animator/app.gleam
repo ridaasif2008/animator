@@ -68,6 +68,8 @@ pub type Model {
     /// When true, show a graph-paper grid on the canvas.
     grid: Bool,
     pieces: List(Piece),
+    /// Copied starter artwork kept under studio pieces ("" = none).
+    backdrop: String,
     /// Index of the piece currently being edited, if any.
     selected: Option(Int),
     // In-app name dialog for "+ new drawing" (avoids blocked window.prompt).
@@ -124,8 +126,9 @@ pub type Msg {
 pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   let library = data.load()
   let pieces = data.current_pieces(library)
+  let backdrop = data.current_backdrop(library)
   // Regenerate from pieces so morph helpers stay in sync after refreshes.
-  let #(library, source) = sync_studio_source(library, pieces)
+  let #(library, source) = sync_studio_source(library, pieces, backdrop)
   #(
     Model(
       source: source,
@@ -142,6 +145,7 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
       loop: False,
       grid: False,
       pieces: pieces,
+      backdrop: backdrop,
       selected: None,
       naming: None,
       copying: False,
@@ -410,22 +414,26 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           }
         False -> {
           // Keep studio pieces only when the text still matches generated source.
-          // Hand-edits clear pieces so select doesn't fight the code pane.
-          let pieces = case studio.generate_source(model.pieces) == text {
-            True -> model.pieces
-            False -> []
+          // Hand-edits clear pieces/backdrop so select doesn't fight the code pane.
+          let expected =
+            studio.generate_source(model.pieces, model.backdrop)
+          let #(pieces, backdrop) = case expected == text {
+            True -> #(model.pieces, model.backdrop)
+            False -> #([], "")
           }
           let selected = case pieces {
             [] -> None
             _ -> model.selected
           }
-          let library = data.update_current(model.library, text, pieces)
+          let library =
+            data.update_current(model.library, text, pieces, backdrop)
           let model =
             Model(
               ..model,
               library: library,
               source: text,
               pieces: pieces,
+              backdrop: backdrop,
               selected: selected,
             )
           let save = persist(library)
@@ -550,6 +558,7 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
           loop: False,
           grid: False,
           pieces: [],
+          backdrop: "",
           selected: None,
           naming: None,
           copying: False,
@@ -583,23 +592,38 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               effect.none(),
             )
             False -> {
-              // Copy keeps source + studio pieces; "+ new drawing" starts blank.
-              let #(source, pieces) = case model.copying {
-                True -> #(model.source, model.pieces)
-                False -> #(data.new_drawing_source, [])
+              // Copy keeps starter artwork as a backdrop under new studio pieces.
+              let #(source, pieces, backdrop) = case model.copying {
+                True -> {
+                  let backdrop = case model.backdrop {
+                    // Already layered — keep the original artwork.
+                    existing if existing != "" -> existing
+                    // Pure starter / hand-drawn code — keep it under new shapes.
+                    _ ->
+                      case model.pieces {
+                        [] -> model.source
+                        // Pure studio canvas — pieces alone are enough.
+                        _ -> ""
+                      }
+                  }
+                  #(model.source, model.pieces, backdrop)
+                }
+                False -> #(data.new_drawing_source, [], "")
               }
               let library =
-                data.add_drawing_with_pieces(
+                data.add_drawing_full(
                   model.library,
                   trimmed,
                   source,
                   pieces,
+                  backdrop,
                 )
               open_drawing(
                 Model(
                   ..model,
                   library: library,
                   pieces: pieces,
+                  backdrop: backdrop,
                   naming: None,
                   copying: False,
                 ),
@@ -631,7 +655,7 @@ fn apply_studio_pieces(
   model: Model,
   pieces: List(Piece),
 ) -> #(Model, Effect(Msg)) {
-  let source = studio.generate_source(pieces)
+  let source = studio.generate_source(pieces, model.backdrop)
   let model = Model(..model, pieces: pieces, source: source)
   let #(model, run_eff) = update(model, SetCode(source))
   #(
@@ -706,13 +730,15 @@ fn shift_selection_after_undo(selected: Option(Int)) -> Option(Int) {
 fn open_drawing(model: Model, name: String) -> #(Model, Effect(Msg)) {
   let library = data.select(model.library, name)
   let pieces = data.current_pieces(library)
-  let #(library, source) = sync_studio_source(library, pieces)
+  let backdrop = data.current_backdrop(library)
+  let #(library, source) = sync_studio_source(library, pieces, backdrop)
   let model =
     Model(
       ..model,
       library: library,
       source: source,
       pieces: pieces,
+      backdrop: backdrop,
       selected: None,
       naming: None,
       error: "",
@@ -729,16 +755,17 @@ fn open_drawing(model: Model, name: String) -> #(Model, Effect(Msg)) {
 }
 
 /// When a drawing has studio pieces, rebuild draw() so morph (spin/grow) matches
-/// the current generator — including free-draw strokes.
+/// the current generator — including free-draw strokes and any copied backdrop.
 fn sync_studio_source(
   library: Library,
   pieces: List(Piece),
+  backdrop: String,
 ) -> #(Library, String) {
   case pieces {
     [] -> #(library, data.current_source(library))
     _ -> {
-      let source = studio.generate_source(pieces)
-      #(data.update_current(library, source, pieces), source)
+      let source = studio.generate_source(pieces, backdrop)
+      #(data.update_current(library, source, pieces, backdrop), source)
     }
   }
 }

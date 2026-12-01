@@ -532,6 +532,22 @@ function helper_source(pieces) {
   return line_helper + free_helper;
 }
 
+/**
+ * Rename the entry-point `draw` so studio can call it as a backdrop layer.
+ * 
+ * @ignore
+ */
+function rename_draw_to_backdrop(source) {
+  let $ = $string.split_once(source, "fn draw(");
+  if ($ instanceof Ok) {
+    let before = $[0][0];
+    let after = $[0][1];
+    return (before + "fn backdrop(") + after;
+  } else {
+    return source;
+  }
+}
+
 function free_piece(piece, t0, t1, thick) {
   let $ = piece.stroke;
   if ($ instanceof $Empty) {
@@ -629,21 +645,40 @@ function piece_paths(piece, index) {
 
 /**
  * Build a complete draw() program from placed studio pieces.
+ * When `backdrop` is non-empty (copied starter artwork), it stays underneath
+ * and new pieces are layered on top.
  */
-export function generate_source(pieces) {
+export function generate_source(pieces, backdrop) {
   if (pieces instanceof $Empty) {
-    return blank_source();
+    if (backdrop === "") {
+      return blank_source();
+    } else {
+      return backdrop;
+    }
   } else {
+    let pieces$1 = pieces;
+    let base = backdrop;
     let _block;
-    let _pipe = pieces;
+    let _pipe = pieces$1;
     let _pipe$1 = $list.index_map(
       _pipe,
       (piece, i) => { return piece_paths(piece, i); },
     );
     _block = $string.join(_pipe$1, ",\n    ");
     let body = _block;
-    return (("fn draw(shape_slider: Int) -> List(Path) {\n  // shape_slider morphs size and rotation live (0..100).\n  let pulse = shape_slider * 2\n  let spin = shape_slider * 4\n  let grow = shape_slider\n  list.flatten([\n    " + body) + ",\n  ])\n}\n") + helper_source(
-      pieces,
-    );
+    let _block$1;
+    if (base === "") {
+      _block$1 = base;
+    } else {
+      _block$1 = "backdrop(shape_slider),\n    ";
+    }
+    let under = _block$1;
+    return (((("fn draw(shape_slider: Int) -> List(Path) {\n  // shape_slider morphs size and rotation live (0..100).\n  let pulse = shape_slider * 2\n  let spin = shape_slider * 4\n  let grow = shape_slider\n  list.flatten([\n    " + under) + body) + ",\n  ])\n}\n") + (() => {
+      if (base === "") {
+        return base;
+      } else {
+        return rename_draw_to_backdrop(base) + "\n";
+      }
+    })()) + helper_source(pieces$1);
   }
 }

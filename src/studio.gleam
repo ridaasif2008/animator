@@ -294,26 +294,45 @@ pub fn blank_source() -> String {
 }
 
 /// Build a complete draw() program from placed studio pieces.
-pub fn generate_source(pieces: List(Piece)) -> String {
-  case pieces {
-    [] -> blank_source()
-    _ -> {
+/// When `backdrop` is non-empty (copied starter artwork), it stays underneath
+/// and new pieces are layered on top.
+pub fn generate_source(pieces: List(Piece), backdrop: String) -> String {
+  case pieces, backdrop {
+    [], "" -> blank_source()
+    [], base -> base
+    pieces, base -> {
       let body =
         pieces
         |> list.index_map(fn(piece, i) { piece_paths(piece, i) })
         |> string.join(",\n    ")
+      let under = case base {
+        "" -> ""
+        _ -> "backdrop(shape_slider),\n    "
+      }
       "fn draw(shape_slider: Int) -> List(Path) {
   // shape_slider morphs size and rotation live (0..100).
   let pulse = shape_slider * 2
   let spin = shape_slider * 4
   let grow = shape_slider
   list.flatten([
-    " <> body <> ",
+    " <> under <> body <> ",
   ])
 }
 "
+      <> case base {
+        "" -> ""
+        _ -> rename_draw_to_backdrop(base) <> "\n"
+      }
       <> helper_source(pieces)
     }
+  }
+}
+
+/// Rename the entry-point `draw` so studio can call it as a backdrop layer.
+fn rename_draw_to_backdrop(source: String) -> String {
+  case string.split_once(source, "fn draw(") {
+    Ok(#(before, after)) -> before <> "fn backdrop(" <> after
+    Error(Nil) -> source
   }
 }
 

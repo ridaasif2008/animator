@@ -25,15 +25,16 @@ export { prompt_drawing_name, storage_get, storage_set };
 const FILEPATH = "src/data.gleam";
 
 export class Drawing extends $CustomType {
-  constructor(name, source, pieces) {
+  constructor(name, source, pieces, backdrop) {
     super();
     this.name = name;
     this.source = source;
     this.pieces = pieces;
+    this.backdrop = backdrop;
   }
 }
-export const Drawing$Drawing = (name, source, pieces) =>
-  new Drawing(name, source, pieces);
+export const Drawing$Drawing = (name, source, pieces, backdrop) =>
+  new Drawing(name, source, pieces, backdrop);
 export const Drawing$isDrawing = (value) => value instanceof Drawing;
 export const Drawing$Drawing$name = (value) => value.name;
 export const Drawing$Drawing$0 = (value) => value.name;
@@ -41,6 +42,8 @@ export const Drawing$Drawing$source = (value) => value.source;
 export const Drawing$Drawing$1 = (value) => value.source;
 export const Drawing$Drawing$pieces = (value) => value.pieces;
 export const Drawing$Drawing$2 = (value) => value.pieces;
+export const Drawing$Drawing$backdrop = (value) => value.backdrop;
+export const Drawing$Drawing$3 = (value) => value.backdrop;
 
 export class Library extends $CustomType {
   constructor(drawings, current) {
@@ -102,7 +105,7 @@ function from_examples() {
     (entry) => {
       let name = entry[0];
       let source = entry[1];
-      return new Drawing(name, source, $List$Empty$const);
+      return new Drawing(name, source, $List$Empty$const, "");
     },
   );
   let _block;
@@ -129,7 +132,7 @@ function protect_builtins(library) {
       let $ = builtin_source(drawing.name);
       if ($ instanceof Ok) {
         let source = $[0];
-        return new Drawing(drawing.name, source, $List$Empty$const);
+        return new Drawing(drawing.name, source, $List$Empty$const, "");
       } else {
         return drawing;
       }
@@ -145,7 +148,7 @@ function protect_builtins(library) {
       if ($) {
         return new Error(undefined);
       } else {
-        return new Ok(new Drawing(name, source, $List$Empty$const));
+        return new Ok(new Drawing(name, source, $List$Empty$const, ""));
       }
     },
   );
@@ -177,15 +180,15 @@ function ensure_usable(library) {
           "let_assert",
           FILEPATH,
           "data",
-          251,
+          281,
           "ensure_usable",
           "Pattern match failed, no pattern matched the value.",
           {
             value: $2,
-            start: 8072,
-            end: 8123,
-            pattern_start: 8083,
-            pattern_end: 8092
+            start: 8725,
+            end: 8776,
+            pattern_start: 8736,
+            pattern_end: 8745
           }
         )
       }
@@ -208,7 +211,16 @@ function decode_library(raw) {
             $List$Empty$const,
             $decode.list($studio.piece_decoder()),
             (pieces) => {
-              return $decode.success(new Drawing(name, source, pieces));
+              return $decode.optional_field(
+                "backdrop",
+                "",
+                $decode.string,
+                (backdrop) => {
+                  return $decode.success(
+                    new Drawing(name, source, pieces, backdrop),
+                  );
+                },
+              );
             },
           );
         },
@@ -271,7 +283,10 @@ function encode_library(library) {
                         "pieces",
                         $json.array(drawing.pieces, $studio.encode_piece),
                       ],
-                      $List$Empty$const,
+                      listPrepend(
+                        ["backdrop", $json.string(drawing.backdrop)],
+                        $List$Empty$const,
+                      ),
                     ),
                   ),
                 ),
@@ -326,10 +341,23 @@ export function current_pieces(library) {
 }
 
 /**
- * Replace the current drawing's source and studio pieces.
+ * Copied starter artwork kept under studio edits ("" if none).
+ */
+export function current_backdrop(library) {
+  let $ = find_drawing(library, library.current);
+  if ($ instanceof Ok) {
+    let drawing = $[0];
+    return drawing.backdrop;
+  } else {
+    return "";
+  }
+}
+
+/**
+ * Replace the current drawing's source, studio pieces, and backdrop.
  * Built-in starters are immutable — returns the library unchanged.
  */
-export function update_current(library, source, pieces) {
+export function update_current(library, source, pieces, backdrop) {
   let $ = is_builtin(library.current);
   if ($) {
     return library;
@@ -339,7 +367,7 @@ export function update_current(library, source, pieces) {
       (drawing) => {
         let $1 = drawing.name === library.current;
         if ($1) {
-          return new Drawing(drawing.name, source, pieces);
+          return new Drawing(drawing.name, source, pieces, backdrop);
         } else {
           return drawing;
         }
@@ -352,11 +380,10 @@ export function update_current(library, source, pieces) {
 /**
  * Replace the current drawing's source (keeps the same selection).
  * Built-in starters are immutable — returns the library unchanged.
- * Clears studio pieces when the source is rewritten from outside the studio,
- * unless `pieces` are passed via `update_current`.
+ * Clears studio pieces/backdrop when rewritten from outside the studio.
  */
 export function update_current_source(library, source) {
-  return update_current(library, source, $List$Empty$const);
+  return update_current(library, source, $List$Empty$const, "");
 }
 
 /**
@@ -371,10 +398,7 @@ export function select(library, name) {
   }
 }
 
-/**
- * Like `add_drawing`, but keeps Creative Studio pieces (used when copying).
- */
-export function add_drawing_with_pieces(library, name, source, pieces) {
+export function add_drawing_full(library, name, source, pieces, backdrop) {
   let $ = find_drawing(library, name);
   if ($ instanceof Ok) {
     return new Library(library.drawings, name);
@@ -382,7 +406,10 @@ export function add_drawing_with_pieces(library, name, source, pieces) {
     return new Library(
       $list.append(
         library.drawings,
-        listPrepend(new Drawing(name, source, pieces), $List$Empty$const),
+        listPrepend(
+          new Drawing(name, source, pieces, backdrop),
+          $List$Empty$const,
+        ),
       ),
       name,
     );
@@ -394,7 +421,14 @@ export function add_drawing_with_pieces(library, name, source, pieces) {
  * it current.
  */
 export function add_drawing(library, name, source) {
-  return add_drawing_with_pieces(library, name, source, $List$Empty$const);
+  return add_drawing_full(library, name, source, $List$Empty$const, "");
+}
+
+/**
+ * Like `add_drawing`, but keeps Creative Studio pieces and optional backdrop.
+ */
+export function add_drawing_with_pieces(library, name, source, pieces) {
+  return add_drawing_full(library, name, source, pieces, "");
 }
 
 function next_after(loop$drawings, loop$name) {

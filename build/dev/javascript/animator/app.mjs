@@ -35,7 +35,7 @@ import { Piece } from "./studio.mjs";
 const FILEPATH = "src/app.gleam";
 
 export class Model extends $CustomType {
-  constructor(source, code_open, error, shape_slider, speed, library, tool, brush_tool, color, filled, sides, loop, grid, pieces, selected, naming, copying, confirming_delete, confirming_reset) {
+  constructor(source, code_open, error, shape_slider, speed, library, tool, brush_tool, color, filled, sides, loop, grid, pieces, backdrop, selected, naming, copying, confirming_delete, confirming_reset) {
     super();
     this.source = source;
     this.code_open = code_open;
@@ -51,6 +51,7 @@ export class Model extends $CustomType {
     this.loop = loop;
     this.grid = grid;
     this.pieces = pieces;
+    this.backdrop = backdrop;
     this.selected = selected;
     this.naming = naming;
     this.copying = copying;
@@ -58,7 +59,7 @@ export class Model extends $CustomType {
     this.confirming_reset = confirming_reset;
   }
 }
-export const Model$Model = (source, code_open, error, shape_slider, speed, library, tool, brush_tool, color, filled, sides, loop, grid, pieces, selected, naming, copying, confirming_delete, confirming_reset) =>
+export const Model$Model = (source, code_open, error, shape_slider, speed, library, tool, brush_tool, color, filled, sides, loop, grid, pieces, backdrop, selected, naming, copying, confirming_delete, confirming_reset) =>
   new Model(source,
   code_open,
   error,
@@ -73,6 +74,7 @@ export const Model$Model = (source, code_open, error, shape_slider, speed, libra
   loop,
   grid,
   pieces,
+  backdrop,
   selected,
   naming,
   copying,
@@ -107,16 +109,18 @@ export const Model$Model$grid = (value) => value.grid;
 export const Model$Model$12 = (value) => value.grid;
 export const Model$Model$pieces = (value) => value.pieces;
 export const Model$Model$13 = (value) => value.pieces;
+export const Model$Model$backdrop = (value) => value.backdrop;
+export const Model$Model$14 = (value) => value.backdrop;
 export const Model$Model$selected = (value) => value.selected;
-export const Model$Model$14 = (value) => value.selected;
+export const Model$Model$15 = (value) => value.selected;
 export const Model$Model$naming = (value) => value.naming;
-export const Model$Model$15 = (value) => value.naming;
+export const Model$Model$16 = (value) => value.naming;
 export const Model$Model$copying = (value) => value.copying;
-export const Model$Model$16 = (value) => value.copying;
+export const Model$Model$17 = (value) => value.copying;
 export const Model$Model$confirming_delete = (value) => value.confirming_delete;
-export const Model$Model$17 = (value) => value.confirming_delete;
+export const Model$Model$18 = (value) => value.confirming_delete;
 export const Model$Model$confirming_reset = (value) => value.confirming_reset;
-export const Model$Model$18 = (value) => value.confirming_reset;
+export const Model$Model$19 = (value) => value.confirming_reset;
 
 export class SetCode extends $CustomType {
   constructor($0) {
@@ -418,23 +422,24 @@ function persist(library) {
 
 /**
  * When a drawing has studio pieces, rebuild draw() so morph (spin/grow) matches
- * the current generator — including free-draw strokes.
+ * the current generator — including free-draw strokes and any copied backdrop.
  * 
  * @ignore
  */
-function sync_studio_source(library, pieces) {
+function sync_studio_source(library, pieces, backdrop) {
   if (pieces instanceof $Empty) {
     return [library, $data.current_source(library)];
   } else {
-    let source = $studio.generate_source(pieces);
-    return [$data.update_current(library, source, pieces), source];
+    let source = $studio.generate_source(pieces, backdrop);
+    return [$data.update_current(library, source, pieces, backdrop), source];
   }
 }
 
 export function init(_) {
   let library = $data.load();
   let pieces = $data.current_pieces(library);
-  let $ = sync_studio_source(library, pieces);
+  let backdrop = $data.current_backdrop(library);
+  let $ = sync_studio_source(library, pieces, backdrop);
   let library$1 = $[0];
   let source = $[1];
   return [
@@ -453,6 +458,7 @@ export function init(_) {
       false,
       false,
       pieces,
+      backdrop,
       Option$None$const,
       Option$None$const,
       false,
@@ -508,6 +514,7 @@ function readonly_notice(model) {
       model.loop,
       model.grid,
       model.pieces,
+      model.backdrop,
       model.selected,
       model.naming,
       model.copying,
@@ -532,7 +539,8 @@ function run_source(shape_slider, source) {
 function open_drawing(model, name) {
   let library = $data.select(model.library, name);
   let pieces = $data.current_pieces(library);
-  let $ = sync_studio_source(library, pieces);
+  let backdrop = $data.current_backdrop(library);
+  let $ = sync_studio_source(library, pieces, backdrop);
   let library$1 = $[0];
   let source = $[1];
   let model$1 = new Model(
@@ -550,6 +558,7 @@ function open_drawing(model, name) {
     model.loop,
     model.grid,
     pieces,
+    backdrop,
     Option$None$const,
     Option$None$const,
     model.copying,
@@ -634,6 +643,7 @@ function select_at(model, x, y) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           new Some(i),
           model.naming,
           model.copying,
@@ -659,6 +669,7 @@ function select_at(model, x, y) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           Option$None$const,
           model.naming,
           model.copying,
@@ -685,6 +696,7 @@ function select_at(model, x, y) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         Option$None$const,
         model.naming,
         model.copying,
@@ -711,7 +723,7 @@ function shift_selection_after_undo(selected) {
 }
 
 function apply_studio_pieces(model, pieces) {
-  let source = $studio.generate_source(pieces);
+  let source = $studio.generate_source(pieces, model.backdrop);
   let model$1 = new Model(
     source,
     model.code_open,
@@ -727,6 +739,7 @@ function apply_studio_pieces(model, pieces) {
     model.loop,
     model.grid,
     pieces,
+    model.backdrop,
     model.selected,
     model.naming,
     model.copying,
@@ -780,6 +793,7 @@ function move_selected_layer(model, delta) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           new Some(next),
           model.naming,
           model.copying,
@@ -814,6 +828,7 @@ function update_selected_piece(model, index, update_piece) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         new Some(index),
         model.naming,
         model.copying,
@@ -839,6 +854,7 @@ function update_selected_piece(model, index, update_piece) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         Option$None$const,
         model.naming,
         model.copying,
@@ -874,6 +890,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -908,6 +925,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -918,14 +936,17 @@ export function update(model, msg) {
         ];
       }
     } else {
+      let expected = $studio.generate_source(model.pieces, model.backdrop);
       let _block;
-      let $1 = $studio.generate_source(model.pieces) === text;
-      if ($1) {
-        _block = model.pieces;
+      let $2 = expected === text;
+      if ($2) {
+        _block = [model.pieces, model.backdrop];
       } else {
-        _block = $List$Empty$const;
+        _block = [$List$Empty$const, ""];
       }
-      let pieces = _block;
+      let $1 = _block;
+      let pieces = $1[0];
+      let backdrop = $1[1];
       let _block$1;
       if (pieces instanceof $Empty) {
         _block$1 = Option$None$const;
@@ -933,7 +954,7 @@ export function update(model, msg) {
         _block$1 = model.selected;
       }
       let selected = _block$1;
-      let library = $data.update_current(model.library, text, pieces);
+      let library = $data.update_current(model.library, text, pieces, backdrop);
       let model$1 = new Model(
         text,
         model.code_open,
@@ -949,6 +970,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         pieces,
+        backdrop,
         selected,
         model.naming,
         model.copying,
@@ -956,9 +978,9 @@ export function update(model, msg) {
         model.confirming_reset,
       );
       let save = persist(library);
-      let $2 = run_source(model$1.shape_slider, text);
-      if ($2 instanceof Ok) {
-        let paths = $2[0];
+      let $3 = run_source(model$1.shape_slider, text);
+      if ($3 instanceof Ok) {
+        let paths = $3[0];
         return [
           new Model(
             model$1.source,
@@ -975,6 +997,7 @@ export function update(model, msg) {
             model$1.loop,
             model$1.grid,
             model$1.pieces,
+            model$1.backdrop,
             model$1.selected,
             model$1.naming,
             model$1.copying,
@@ -1000,7 +1023,7 @@ export function update(model, msg) {
           ),
         ];
       } else {
-        let msg$1 = $2[0];
+        let msg$1 = $3[0];
         return [
           new Model(
             model$1.source,
@@ -1017,6 +1040,7 @@ export function update(model, msg) {
             model$1.loop,
             model$1.grid,
             model$1.pieces,
+            model$1.backdrop,
             model$1.selected,
             model$1.naming,
             model$1.copying,
@@ -1049,6 +1073,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1074,6 +1099,7 @@ export function update(model, msg) {
             model$1.loop,
             model$1.grid,
             model$1.pieces,
+            model$1.backdrop,
             model$1.selected,
             model$1.naming,
             model$1.copying,
@@ -1100,6 +1126,7 @@ export function update(model, msg) {
             model$1.loop,
             model$1.grid,
             model$1.pieces,
+            model$1.backdrop,
             model$1.selected,
             model$1.naming,
             model$1.copying,
@@ -1133,6 +1160,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           model.selected,
           model.naming,
           model.copying,
@@ -1165,6 +1193,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           model.selected,
           new Some(""),
           false,
@@ -1195,6 +1224,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             $List$Empty$const,
+            model.backdrop,
             model.selected,
             Option$None$const,
             false,
@@ -1224,6 +1254,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           model.selected,
           Option$None$const,
           false,
@@ -1255,6 +1286,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           $List$Empty$const,
+          model.backdrop,
           model.selected,
           model.naming,
           false,
@@ -1282,6 +1314,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         new Some(name),
         model.copying,
@@ -1313,6 +1346,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             Option$None$const,
             false,
@@ -1325,18 +1359,36 @@ export function update(model, msg) {
         let _block;
         let $3 = model.copying;
         if ($3) {
-          _block = [model.source, model.pieces];
+          let _block$1;
+          let $4 = model.backdrop;
+          {
+            let existing = $4;
+            if (existing !== "") {
+              _block$1 = $4;
+            } else {
+              let $5 = model.pieces;
+              if ($5 instanceof $Empty) {
+                _block$1 = model.source;
+              } else {
+                _block$1 = "";
+              }
+            }
+          }
+          let backdrop = _block$1;
+          _block = [model.source, model.pieces, backdrop];
         } else {
-          _block = [$data.new_drawing_source, $List$Empty$const];
+          _block = [$data.new_drawing_source, $List$Empty$const, ""];
         }
         let $2 = _block;
         let source = $2[0];
         let pieces = $2[1];
-        let library = $data.add_drawing_with_pieces(
+        let backdrop = $2[2];
+        let library = $data.add_drawing_full(
           model.library,
           trimmed,
           source,
           pieces,
+          backdrop,
         );
         return open_drawing(
           new Model(
@@ -1354,6 +1406,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             pieces,
+            backdrop,
             model.selected,
             Option$None$const,
             false,
@@ -1383,6 +1436,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         Option$None$const,
         false,
@@ -1408,6 +1462,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         new Some(model.library.current + " copy"),
         true,
@@ -1437,6 +1492,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           model.selected,
           model.naming,
           model.copying,
@@ -1464,6 +1520,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         $List$Empty$const,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1489,6 +1546,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1514,6 +1572,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1539,6 +1598,7 @@ export function update(model, msg) {
       false,
       false,
       $List$Empty$const,
+      "",
       Option$None$const,
       Option$None$const,
       false,
@@ -1589,6 +1649,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1620,6 +1681,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             Option$None$const,
             model.naming,
             model.copying,
@@ -1645,6 +1707,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1671,6 +1734,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           Option$None$const,
           model.naming,
           model.copying,
@@ -1705,6 +1769,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1742,6 +1807,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1777,6 +1843,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1814,6 +1881,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1852,6 +1920,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1889,6 +1958,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             model.selected,
             model.naming,
             model.copying,
@@ -1919,6 +1989,7 @@ export function update(model, msg) {
         loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1945,6 +2016,7 @@ export function update(model, msg) {
         model.loop,
         grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -1994,6 +2066,7 @@ export function update(model, msg) {
               model.loop,
               model.grid,
               model.pieces,
+              model.backdrop,
               Option$None$const,
               model.naming,
               model.copying,
@@ -2028,15 +2101,15 @@ export function update(model, msg) {
             "let_assert",
             FILEPATH,
             "app",
-            370,
+            374,
             "update",
             "Pattern match failed, no pattern matched the value.",
             {
               value: $2,
-              start: 11259,
-              end: 11302,
-              pattern_start: 11270,
-              pattern_end: 11281
+              start: 11434,
+              end: 11477,
+              pattern_start: 11445,
+              pattern_end: 11456
             }
           )
         }
@@ -2066,6 +2139,7 @@ export function update(model, msg) {
             model.loop,
             model.grid,
             model.pieces,
+            model.backdrop,
             Option$None$const,
             model.naming,
             model.copying,
@@ -2101,6 +2175,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           shift_selection_after_undo(model.selected),
           model.naming,
           model.copying,
@@ -2131,6 +2206,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           Option$None$const,
           model.naming,
           model.copying,
@@ -2157,6 +2233,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         Option$None$const,
         model.naming,
         model.copying,
@@ -2188,6 +2265,7 @@ export function update(model, msg) {
           model.loop,
           model.grid,
           model.pieces,
+          model.backdrop,
           Option$None$const,
           model.naming,
           model.copying,
@@ -2220,6 +2298,7 @@ export function update(model, msg) {
         model.loop,
         model.grid,
         model.pieces,
+        model.backdrop,
         model.selected,
         model.naming,
         model.copying,
@@ -3312,15 +3391,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      1287,
+      1314,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 38427,
-        end: 38476,
-        pattern_start: 38438,
-        pattern_end: 38443
+        start: 39607,
+        end: 39656,
+        pattern_start: 39618,
+        pattern_end: 39623
       }
     )
   }
