@@ -22,9 +22,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Prepare static site
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site/build/dev/javascript
+          cp index.html animator.css .nojekyll _site/
+          # Copy only runtime JS; skip caches, sources, maps, and broken symlinks.
+          rsync -a \
+            --exclude='_gleam_artefacts' \
+            --exclude='*.gleam' \
+            --exclude='*.erl' \
+            --exclude='*.map' \
+            --exclude='*.cache' \
+            --exclude='*.cache_meta' \
+            --exclude='priv' \
+            build/dev/javascript/ _site/build/dev/javascript/
+          # Drop any remaining symlinks (e.g. lustre/priv -> local packages path).
+          find _site -type l -delete
+          du -sh _site
+
       - uses: actions/configure-pages@v5
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
+
       - id: deployment
         uses: actions/deploy-pages@v4
