@@ -1,0 +1,12 @@
+Describe your extension(s) here before implementing them:
+
+My extension turns Animator into an interactive generative art Creative Studio.
+Users pick a tool (circle, line, triangle, square, ngon, arc), a named color
+(red, orange, yellow, green, blue, purple, pink, cyan, white, black), and
+outline vs filled, then click the canvas to place shapes. Each click generates
+draw() code automatically (still editable on the left). Circles, freeform and
+regular polygons, and arcs support Color* outline and Fill* variants. Animation
+effects use rotate, shape_slider pulsing, and layered Paths. "+ new drawing"
+opens an in-app name dialog (not window.prompt) for a blank studio canvas. The
+art_studio example demos layered filled/outline artwork. Existing Line and Path
+drawings keep working unchanged.
