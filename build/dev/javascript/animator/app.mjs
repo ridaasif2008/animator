@@ -408,12 +408,8 @@ function mount_studio_input(tool) {
   );
 }
 
-function mount_editor(source, read_only) {
-  return $editor.mount(
-    source,
-    read_only,
-    (var0) => { return new SetCode(var0); },
-  );
+function mount_editor(source) {
+  return $editor.mount(source, false, (var0) => { return new SetCode(var0); });
 }
 
 function persist(library) {
@@ -469,7 +465,7 @@ export function init(_) {
       listPrepend(
         persist(library$1),
         listPrepend(
-          mount_editor(source, $data.is_builtin(library$1.current)),
+          mount_editor(source),
           listPrepend(
             $effect.from(
               (dispatch) => { return dispatch(new SetCode(source)); },
@@ -493,36 +489,8 @@ export function init(_) {
   ];
 }
 
-function is_readonly(model) {
+function is_builtin_drawing(model) {
   return $data.is_builtin(model.library.current);
-}
-
-function readonly_notice(model) {
-  return [
-    new Model(
-      model.source,
-      model.code_open,
-      "Starter drawings are read-only — use \"copy to new\" to edit a duplicate.",
-      model.shape_slider,
-      model.speed,
-      model.library,
-      model.tool,
-      model.brush_tool,
-      model.color,
-      model.filled,
-      model.sides,
-      model.loop,
-      model.grid,
-      model.pieces,
-      model.backdrop,
-      model.selected,
-      model.naming,
-      model.copying,
-      model.confirming_delete,
-      model.confirming_reset,
-    ),
-    $effect.none(),
-  ];
 }
 
 function run_source(shape_slider, source) {
@@ -571,7 +539,7 @@ function open_drawing(model, name) {
       listPrepend(
         persist(library$1),
         listPrepend(
-          mount_editor(source, $data.is_builtin(library$1.current)),
+          mount_editor(source),
           listPrepend(
             $effect.from(
               (dispatch) => { return dispatch(new SetCode(source)); },
@@ -755,7 +723,7 @@ function apply_studio_pieces(model, pieces) {
       listPrepend(
         run_eff,
         listPrepend(
-          mount_editor(source, false),
+          mount_editor(source),
           listPrepend(mount_studio_input(model$2.tool), $List$Empty$const),
         ),
       ),
@@ -764,17 +732,14 @@ function apply_studio_pieces(model, pieces) {
 }
 
 function move_selected_layer(model, delta) {
-  let $ = is_readonly(model);
-  let $1 = model.selected;
-  if ($) {
-    return readonly_notice(model);
-  } else if ($1 instanceof Some) {
-    let i = $1[0];
-    let $2 = $studio.move_piece(model.pieces, i, delta);
-    let pieces = $2[0];
-    let next = $2[1];
-    let $3 = (next === i) && (isEqual(pieces, model.pieces));
-    if ($3) {
+  let $ = model.selected;
+  if ($ instanceof Some) {
+    let i = $[0];
+    let $1 = $studio.move_piece(model.pieces, i, delta);
+    let pieces = $1[0];
+    let next = $1[1];
+    let $2 = (next === i) && (isEqual(pieces, model.pieces));
+    if ($2) {
       return [model, $effect.none()];
     } else {
       return apply_studio_pieces(
@@ -869,189 +834,118 @@ function update_selected_piece(model, index, update_piece) {
 export function update(model, msg) {
   if (msg instanceof SetCode) {
     let text = msg[0];
-    let $ = is_readonly(model);
-    if ($) {
-      let $1 = run_source(model.shape_slider, text);
-      if ($1 instanceof Ok) {
-        let paths = $1[0];
-        return [
-          new Model(
-            text,
-            model.code_open,
-            "",
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            model.color,
-            model.filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          $effect.batch(
+    let expected = $studio.generate_source(model.pieces, model.backdrop);
+    let _block;
+    let $1 = expected === text;
+    if ($1) {
+      _block = [model.pieces, model.backdrop];
+    } else {
+      _block = [$List$Empty$const, ""];
+    }
+    let $ = _block;
+    let pieces = $[0];
+    let backdrop = $[1];
+    let _block$1;
+    if (pieces instanceof $Empty) {
+      _block$1 = Option$None$const;
+    } else {
+      _block$1 = model.selected;
+    }
+    let selected = _block$1;
+    let library = $data.update_current(model.library, text, pieces, backdrop);
+    let model$1 = new Model(
+      text,
+      model.code_open,
+      model.error,
+      model.shape_slider,
+      model.speed,
+      library,
+      model.tool,
+      model.brush_tool,
+      model.color,
+      model.filled,
+      model.sides,
+      model.loop,
+      model.grid,
+      pieces,
+      backdrop,
+      selected,
+      model.naming,
+      model.copying,
+      model.confirming_delete,
+      model.confirming_reset,
+    );
+    let save = persist(library);
+    let $2 = run_source(model$1.shape_slider, text);
+    if ($2 instanceof Ok) {
+      let paths = $2[0];
+      return [
+        new Model(
+          model$1.source,
+          model$1.code_open,
+          "",
+          model$1.shape_slider,
+          model$1.speed,
+          model$1.library,
+          model$1.tool,
+          model$1.brush_tool,
+          model$1.color,
+          model$1.filled,
+          model$1.sides,
+          model$1.loop,
+          model$1.grid,
+          model$1.pieces,
+          model$1.backdrop,
+          model$1.selected,
+          model$1.naming,
+          model$1.copying,
+          model$1.confirming_delete,
+          model$1.confirming_reset,
+        ),
+        $effect.batch(
+          listPrepend(
+            save,
             listPrepend(
               push_drawing(paths, DrawUpdate$ShowComplete$const),
               listPrepend(
-                $effect.from((_) => { return $render.set_speed(model.speed); }),
-                listPrepend(mount_studio_input(model.tool), $List$Empty$const),
-              ),
-            ),
-          ),
-        ];
-      } else {
-        let msg$1 = $1[0];
-        return [
-          new Model(
-            text,
-            model.code_open,
-            msg$1,
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            model.color,
-            model.filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          clear_drawing(),
-        ];
-      }
-    } else {
-      let expected = $studio.generate_source(model.pieces, model.backdrop);
-      let _block;
-      let $2 = expected === text;
-      if ($2) {
-        _block = [model.pieces, model.backdrop];
-      } else {
-        _block = [$List$Empty$const, ""];
-      }
-      let $1 = _block;
-      let pieces = $1[0];
-      let backdrop = $1[1];
-      let _block$1;
-      if (pieces instanceof $Empty) {
-        _block$1 = Option$None$const;
-      } else {
-        _block$1 = model.selected;
-      }
-      let selected = _block$1;
-      let library = $data.update_current(model.library, text, pieces, backdrop);
-      let model$1 = new Model(
-        text,
-        model.code_open,
-        model.error,
-        model.shape_slider,
-        model.speed,
-        library,
-        model.tool,
-        model.brush_tool,
-        model.color,
-        model.filled,
-        model.sides,
-        model.loop,
-        model.grid,
-        pieces,
-        backdrop,
-        selected,
-        model.naming,
-        model.copying,
-        model.confirming_delete,
-        model.confirming_reset,
-      );
-      let save = persist(library);
-      let $3 = run_source(model$1.shape_slider, text);
-      if ($3 instanceof Ok) {
-        let paths = $3[0];
-        return [
-          new Model(
-            model$1.source,
-            model$1.code_open,
-            "",
-            model$1.shape_slider,
-            model$1.speed,
-            model$1.library,
-            model$1.tool,
-            model$1.brush_tool,
-            model$1.color,
-            model$1.filled,
-            model$1.sides,
-            model$1.loop,
-            model$1.grid,
-            model$1.pieces,
-            model$1.backdrop,
-            model$1.selected,
-            model$1.naming,
-            model$1.copying,
-            model$1.confirming_delete,
-            model$1.confirming_reset,
-          ),
-          $effect.batch(
-            listPrepend(
-              save,
-              listPrepend(
-                push_drawing(paths, DrawUpdate$ShowComplete$const),
-                listPrepend(
-                  $effect.from(
-                    (_) => { return $render.set_speed(model$1.speed); },
-                  ),
-                  listPrepend(
-                    mount_studio_input(model$1.tool),
-                    $List$Empty$const,
-                  ),
+                $effect.from(
+                  (_) => { return $render.set_speed(model$1.speed); },
                 ),
+                listPrepend(mount_studio_input(model$1.tool), $List$Empty$const),
               ),
             ),
           ),
-        ];
-      } else {
-        let msg$1 = $3[0];
-        return [
-          new Model(
-            model$1.source,
-            model$1.code_open,
-            msg$1,
-            model$1.shape_slider,
-            model$1.speed,
-            model$1.library,
-            model$1.tool,
-            model$1.brush_tool,
-            model$1.color,
-            model$1.filled,
-            model$1.sides,
-            model$1.loop,
-            model$1.grid,
-            model$1.pieces,
-            model$1.backdrop,
-            model$1.selected,
-            model$1.naming,
-            model$1.copying,
-            model$1.confirming_delete,
-            model$1.confirming_reset,
-          ),
-          $effect.batch(
-            listPrepend(save, listPrepend(clear_drawing(), $List$Empty$const)),
-          ),
-        ];
-      }
+        ),
+      ];
+    } else {
+      let msg$1 = $2[0];
+      return [
+        new Model(
+          model$1.source,
+          model$1.code_open,
+          msg$1,
+          model$1.shape_slider,
+          model$1.speed,
+          model$1.library,
+          model$1.tool,
+          model$1.brush_tool,
+          model$1.color,
+          model$1.filled,
+          model$1.sides,
+          model$1.loop,
+          model$1.grid,
+          model$1.pieces,
+          model$1.backdrop,
+          model$1.selected,
+          model$1.naming,
+          model$1.copying,
+          model$1.confirming_delete,
+          model$1.confirming_reset,
+        ),
+        $effect.batch(
+          listPrepend(save, listPrepend(clear_drawing(), $List$Empty$const)),
+        ),
+      ];
     }
   } else if (msg instanceof SetShapeSlider) {
     let raw = msg[0];
@@ -1472,9 +1366,9 @@ export function update(model, msg) {
       $effect.none(),
     ];
   } else if (msg instanceof AskDeleteDrawing) {
-    let $ = is_readonly(model);
+    let $ = is_builtin_drawing(model);
     if ($) {
-      return readonly_notice(model);
+      return [model, $effect.none()];
     } else {
       return [
         new Model(
@@ -1746,151 +1640,141 @@ export function update(model, msg) {
     }
   } else if (msg instanceof SetColor) {
     let name = msg[0];
-    let $ = is_readonly(model);
-    if ($) {
-      return readonly_notice(model);
+    let $ = model.selected;
+    if ($ instanceof Some) {
+      let i = $[0];
+      return update_selected_piece(
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.library,
+          model.tool,
+          model.brush_tool,
+          name,
+          model.filled,
+          model.sides,
+          model.loop,
+          model.grid,
+          model.pieces,
+          model.backdrop,
+          model.selected,
+          model.naming,
+          model.copying,
+          model.confirming_delete,
+          model.confirming_reset,
+        ),
+        i,
+        (piece) => {
+          return new Piece(
+            piece.tool,
+            piece.x,
+            piece.y,
+            name,
+            piece.filled,
+            piece.size,
+            piece.sides,
+            piece.stroke,
+          );
+        },
+      );
     } else {
-      let $1 = model.selected;
-      if ($1 instanceof Some) {
-        let i = $1[0];
-        return update_selected_piece(
-          new Model(
-            model.source,
-            model.code_open,
-            model.error,
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            name,
-            model.filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          i,
-          (piece) => {
-            return new Piece(
-              piece.tool,
-              piece.x,
-              piece.y,
-              name,
-              piece.filled,
-              piece.size,
-              piece.sides,
-              piece.stroke,
-            );
-          },
-        );
-      } else {
-        return [
-          new Model(
-            model.source,
-            model.code_open,
-            model.error,
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            name,
-            model.filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          $effect.none(),
-        ];
-      }
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.library,
+          model.tool,
+          model.brush_tool,
+          name,
+          model.filled,
+          model.sides,
+          model.loop,
+          model.grid,
+          model.pieces,
+          model.backdrop,
+          model.selected,
+          model.naming,
+          model.copying,
+          model.confirming_delete,
+          model.confirming_reset,
+        ),
+        $effect.none(),
+      ];
     }
   } else if (msg instanceof ToggleFill) {
-    let $ = is_readonly(model);
-    if ($) {
-      return readonly_notice(model);
+    let filled = !model.filled;
+    let $ = model.selected;
+    if ($ instanceof Some) {
+      let i = $[0];
+      return update_selected_piece(
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.library,
+          model.tool,
+          model.brush_tool,
+          model.color,
+          filled,
+          model.sides,
+          model.loop,
+          model.grid,
+          model.pieces,
+          model.backdrop,
+          model.selected,
+          model.naming,
+          model.copying,
+          model.confirming_delete,
+          model.confirming_reset,
+        ),
+        i,
+        (piece) => {
+          return new Piece(
+            piece.tool,
+            piece.x,
+            piece.y,
+            piece.color,
+            filled,
+            piece.size,
+            piece.sides,
+            piece.stroke,
+          );
+        },
+      );
     } else {
-      let filled = !model.filled;
-      let $1 = model.selected;
-      if ($1 instanceof Some) {
-        let i = $1[0];
-        return update_selected_piece(
-          new Model(
-            model.source,
-            model.code_open,
-            model.error,
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            model.color,
-            filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          i,
-          (piece) => {
-            return new Piece(
-              piece.tool,
-              piece.x,
-              piece.y,
-              piece.color,
-              filled,
-              piece.size,
-              piece.sides,
-              piece.stroke,
-            );
-          },
-        );
-      } else {
-        return [
-          new Model(
-            model.source,
-            model.code_open,
-            model.error,
-            model.shape_slider,
-            model.speed,
-            model.library,
-            model.tool,
-            model.brush_tool,
-            model.color,
-            filled,
-            model.sides,
-            model.loop,
-            model.grid,
-            model.pieces,
-            model.backdrop,
-            model.selected,
-            model.naming,
-            model.copying,
-            model.confirming_delete,
-            model.confirming_reset,
-          ),
-          $effect.none(),
-        ];
-      }
+      return [
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.library,
+          model.tool,
+          model.brush_tool,
+          model.color,
+          filled,
+          model.sides,
+          model.loop,
+          model.grid,
+          model.pieces,
+          model.backdrop,
+          model.selected,
+          model.naming,
+          model.copying,
+          model.confirming_delete,
+          model.confirming_reset,
+        ),
+        $effect.none(),
+      ];
     }
   } else if (msg instanceof SetSides) {
     let raw = msg[0];
@@ -1898,12 +1782,9 @@ export function update(model, msg) {
     if ($ instanceof Ok) {
       let n = $[0];
       let sides = $int.clamp(n, 3, 16);
-      let $1 = is_readonly(model);
-      let $2 = model.selected;
-      if ($1) {
-        return readonly_notice(model);
-      } else if ($2 instanceof Some) {
-        let i = $2[0];
+      let $1 = model.selected;
+      if ($1 instanceof Some) {
+        let i = $1[0];
         return update_selected_piece(
           new Model(
             model.source,
@@ -2028,100 +1909,23 @@ export function update(model, msg) {
   } else if (msg instanceof StudioPlace) {
     let x = msg[0];
     let y = msg[1];
-    let $ = is_readonly(model);
+    let $ = $studio.is_select(model.tool);
     if ($) {
-      return readonly_notice(model);
+      return select_at(model, x, y);
     } else {
-      let $1 = $studio.is_select(model.tool);
-      if ($1) {
-        return select_at(model, x, y);
-      } else {
-        let $2 = $studio.is_free(model.tool);
-        if ($2) {
-          return [model, $effect.none()];
-        } else {
-          let piece = new Piece(
-            model.tool,
-            x,
-            y,
-            model.color,
-            model.filled,
-            70,
-            model.sides,
-            $List$Empty$const,
-          );
-          return apply_studio_pieces(
-            new Model(
-              model.source,
-              model.code_open,
-              model.error,
-              model.shape_slider,
-              model.speed,
-              model.library,
-              model.tool,
-              model.brush_tool,
-              model.color,
-              model.filled,
-              model.sides,
-              model.loop,
-              model.grid,
-              model.pieces,
-              model.backdrop,
-              Option$None$const,
-              model.naming,
-              model.copying,
-              model.confirming_delete,
-              model.confirming_reset,
-            ),
-            listPrepend(piece, model.pieces),
-          );
-        }
-      }
-    }
-  } else if (msg instanceof StudioStroke) {
-    let xs = msg[0];
-    let ys = msg[1];
-    let $ = is_readonly(model);
-    if ($) {
-      return readonly_notice(model);
-    } else {
-      let stroke = $list.zip(xs, ys);
-      let $1 = $list.length(stroke) < 2;
+      let $1 = $studio.is_free(model.tool);
       if ($1) {
         return [model, $effect.none()];
       } else {
-        let $2 = $list.first(stroke);
-        let x;
-        let y;
-        if ($2 instanceof Ok) {
-          x = $2[0][0];
-          y = $2[0][1];
-        } else {
-          throw makeError(
-            "let_assert",
-            FILEPATH,
-            "app",
-            374,
-            "update",
-            "Pattern match failed, no pattern matched the value.",
-            {
-              value: $2,
-              start: 11514,
-              end: 11557,
-              pattern_start: 11525,
-              pattern_end: 11536
-            }
-          )
-        }
         let piece = new Piece(
-          $studio.Tool$ToolFree$const,
+          model.tool,
           x,
           y,
           model.color,
           model.filled,
           70,
           model.sides,
-          stroke,
+          $List$Empty$const,
         );
         return apply_studio_pieces(
           new Model(
@@ -2150,15 +1954,79 @@ export function update(model, msg) {
         );
       }
     }
-  } else if (msg instanceof UndoPiece) {
-    let $ = is_readonly(model);
-    let $1 = model.pieces;
+  } else if (msg instanceof StudioStroke) {
+    let xs = msg[0];
+    let ys = msg[1];
+    let stroke = $list.zip(xs, ys);
+    let $ = $list.length(stroke) < 2;
     if ($) {
-      return readonly_notice(model);
-    } else if ($1 instanceof $Empty) {
       return [model, $effect.none()];
     } else {
-      let rest = $1.tail;
+      let $1 = $list.first(stroke);
+      let x;
+      let y;
+      if ($1 instanceof Ok) {
+        x = $1[0][0];
+        y = $1[0][1];
+      } else {
+        throw makeError(
+          "let_assert",
+          FILEPATH,
+          "app",
+          343,
+          "update",
+          "Pattern match failed, no pattern matched the value.",
+          {
+            value: $1,
+            start: 10453,
+            end: 10496,
+            pattern_start: 10464,
+            pattern_end: 10475
+          }
+        )
+      }
+      let piece = new Piece(
+        $studio.Tool$ToolFree$const,
+        x,
+        y,
+        model.color,
+        model.filled,
+        70,
+        model.sides,
+        stroke,
+      );
+      return apply_studio_pieces(
+        new Model(
+          model.source,
+          model.code_open,
+          model.error,
+          model.shape_slider,
+          model.speed,
+          model.library,
+          model.tool,
+          model.brush_tool,
+          model.color,
+          model.filled,
+          model.sides,
+          model.loop,
+          model.grid,
+          model.pieces,
+          model.backdrop,
+          Option$None$const,
+          model.naming,
+          model.copying,
+          model.confirming_delete,
+          model.confirming_reset,
+        ),
+        listPrepend(piece, model.pieces),
+      );
+    }
+  } else if (msg instanceof UndoPiece) {
+    let $ = model.pieces;
+    if ($ instanceof $Empty) {
+      return [model, $effect.none()];
+    } else {
+      let rest = $.tail;
       return apply_studio_pieces(
         new Model(
           model.source,
@@ -2186,36 +2054,31 @@ export function update(model, msg) {
       );
     }
   } else if (msg instanceof ClearStudio) {
-    let $ = is_readonly(model);
-    if ($) {
-      return readonly_notice(model);
-    } else {
-      return apply_studio_pieces(
-        new Model(
-          model.source,
-          model.code_open,
-          model.error,
-          model.shape_slider,
-          model.speed,
-          model.library,
-          model.tool,
-          model.brush_tool,
-          model.color,
-          model.filled,
-          model.sides,
-          model.loop,
-          model.grid,
-          model.pieces,
-          model.backdrop,
-          Option$None$const,
-          model.naming,
-          model.copying,
-          model.confirming_delete,
-          model.confirming_reset,
-        ),
-        $List$Empty$const,
-      );
-    }
+    return apply_studio_pieces(
+      new Model(
+        model.source,
+        model.code_open,
+        model.error,
+        model.shape_slider,
+        model.speed,
+        model.library,
+        model.tool,
+        model.brush_tool,
+        model.color,
+        model.filled,
+        model.sides,
+        model.loop,
+        model.grid,
+        model.pieces,
+        model.backdrop,
+        Option$None$const,
+        model.naming,
+        model.copying,
+        model.confirming_delete,
+        model.confirming_reset,
+      ),
+      $List$Empty$const,
+    );
   } else if (msg instanceof DeselectPiece) {
     return [
       new Model(
@@ -2243,12 +2106,9 @@ export function update(model, msg) {
       $effect.none(),
     ];
   } else if (msg instanceof DeleteSelected) {
-    let $ = is_readonly(model);
-    let $1 = model.selected;
-    if ($) {
-      return readonly_notice(model);
-    } else if ($1 instanceof Some) {
-      let i = $1[0];
+    let $ = model.selected;
+    if ($ instanceof Some) {
+      let i = $[0];
       return apply_studio_pieces(
         new Model(
           model.source,
@@ -2632,110 +2492,62 @@ function view_controls(model) {
     listPrepend(
       view_drawing_select(model),
       listPrepend(
-        (() => {
-          let $ = is_readonly(model);
-          if ($) {
-            return $html.button(
-              listPrepend(
-                $attr.class$("studio-chip active"),
-                listPrepend(
-                  $attr.attribute(
-                    "title",
-                    "Copy this starter onto a new editable canvas",
-                  ),
-                  listPrepend(
-                    $event.on_click(Msg$AskCopyDrawing$const),
-                    $List$Empty$const,
-                  ),
-                ),
-              ),
-              listPrepend($html.text("copy to new"), $List$Empty$const),
-            );
-          } else {
-            return $html.button(
-              listPrepend(
-                $attr.class$("studio-chip danger"),
-                listPrepend(
-                  $attr.attribute(
-                    "title",
-                    "Delete this drawing from the library",
-                  ),
-                  listPrepend(
-                    $event.on_click(Msg$AskDeleteDrawing$const),
-                    $List$Empty$const,
-                  ),
-                ),
-              ),
-              listPrepend($html.text("delete"), $List$Empty$const),
-            );
-          }
-        })(),
-        listPrepend(
-          $html.button(
+        $html.button(
+          listPrepend(
+            $attr.class$("studio-chip"),
             listPrepend(
-              $attr.class$("studio-chip"),
+              $attr.attribute(
+                "title",
+                "Duplicate this drawing onto a new canvas",
+              ),
               listPrepend(
-                $attr.attribute(
-                  "title",
-                  "Reset library and studio settings to defaults",
-                ),
-                listPrepend(
-                  $event.on_click(Msg$AskResetAll$const),
-                  $List$Empty$const,
-                ),
+                $event.on_click(Msg$AskCopyDrawing$const),
+                $List$Empty$const,
               ),
             ),
-            listPrepend($html.text("reset all"), $List$Empty$const),
           ),
-          listPrepend(
-            $html.label(
-              listPrepend($attr.class$("control"), $List$Empty$const),
-              listPrepend(
-                $html.span(
-                  $List$Empty$const,
+          listPrepend($html.text("copy to new"), $List$Empty$const),
+        ),
+        listPrepend(
+          (() => {
+            let $ = is_builtin_drawing(model);
+            if ($) {
+              return $element.none();
+            } else {
+              return $html.button(
+                listPrepend(
+                  $attr.class$("studio-chip danger"),
                   listPrepend(
-                    $html.text("morph " + $int.to_string(model.shape_slider)),
+                    $attr.attribute(
+                      "title",
+                      "Delete this drawing from the library",
+                    ),
+                    listPrepend(
+                      $event.on_click(Msg$AskDeleteDrawing$const),
+                      $List$Empty$const,
+                    ),
+                  ),
+                ),
+                listPrepend($html.text("delete"), $List$Empty$const),
+              );
+            }
+          })(),
+          listPrepend(
+            $html.button(
+              listPrepend(
+                $attr.class$("studio-chip"),
+                listPrepend(
+                  $attr.attribute(
+                    "title",
+                    "Reset library and studio settings to defaults",
+                  ),
+                  listPrepend(
+                    $event.on_click(Msg$AskResetAll$const),
                     $List$Empty$const,
                   ),
                 ),
-                listPrepend(
-                  $html.input(
-                    listPrepend(
-                      $attr.type_("range"),
-                      listPrepend(
-                        $attr.min("0"),
-                        listPrepend(
-                          $attr.max("100"),
-                          listPrepend(
-                            $attr.step("1"),
-                            listPrepend(
-                              $attr.value($int.to_string(model.shape_slider)),
-                              listPrepend(
-                                $attr.attribute("data-test-id", "shape-slider"),
-                                listPrepend(
-                                  $attr.attribute(
-                                    "title",
-                                    "Morph size and spin of the drawing",
-                                  ),
-                                  listPrepend(
-                                    $event.on_input(
-                                      (var0) => {
-                                        return new SetShapeSlider(var0);
-                                      },
-                                    ),
-                                    $List$Empty$const,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  $List$Empty$const,
-                ),
               ),
+              listPrepend($html.text("reset all"), $List$Empty$const),
             ),
             listPrepend(
               $html.label(
@@ -2744,7 +2556,7 @@ function view_controls(model) {
                   $html.span(
                     $List$Empty$const,
                     listPrepend(
-                      $html.text("speed " + $float.to_string(model.speed)),
+                      $html.text("morph " + $int.to_string(model.shape_slider)),
                       $List$Empty$const,
                     ),
                   ),
@@ -2753,23 +2565,28 @@ function view_controls(model) {
                       listPrepend(
                         $attr.type_("range"),
                         listPrepend(
-                          $attr.min("-3"),
+                          $attr.min("0"),
                           listPrepend(
-                            $attr.max("3"),
+                            $attr.max("100"),
                             listPrepend(
-                              $attr.step("0.1"),
+                              $attr.step("1"),
                               listPrepend(
-                                $attr.value($float.to_string(model.speed)),
+                                $attr.value($int.to_string(model.shape_slider)),
                                 listPrepend(
                                   $attr.attribute(
                                     "data-test-id",
-                                    "speed-slider",
+                                    "shape-slider",
                                   ),
                                   listPrepend(
-                                    $attr.attribute("title", "Animation speed"),
+                                    $attr.attribute(
+                                      "title",
+                                      "Morph size and spin of the drawing",
+                                    ),
                                     listPrepend(
                                       $event.on_input(
-                                        (var0) => { return new SetSpeed(var0); },
+                                        (var0) => {
+                                          return new SetShapeSlider(var0);
+                                        },
                                       ),
                                       $List$Empty$const,
                                     ),
@@ -2786,23 +2603,77 @@ function view_controls(model) {
                 ),
               ),
               listPrepend(
-                $html.button(
+                $html.label(
+                  listPrepend($attr.class$("control"), $List$Empty$const),
                   listPrepend(
-                    $attr.class$("studio-chip active"),
-                    listPrepend(
-                      $attr.attribute(
-                        "title",
-                        "Play the reveal animation from the start",
-                      ),
+                    $html.span(
+                      $List$Empty$const,
                       listPrepend(
-                        $event.on_click(Msg$Animate$const),
+                        $html.text("speed " + $float.to_string(model.speed)),
                         $List$Empty$const,
                       ),
                     ),
+                    listPrepend(
+                      $html.input(
+                        listPrepend(
+                          $attr.type_("range"),
+                          listPrepend(
+                            $attr.min("-3"),
+                            listPrepend(
+                              $attr.max("3"),
+                              listPrepend(
+                                $attr.step("0.1"),
+                                listPrepend(
+                                  $attr.value($float.to_string(model.speed)),
+                                  listPrepend(
+                                    $attr.attribute(
+                                      "data-test-id",
+                                      "speed-slider",
+                                    ),
+                                    listPrepend(
+                                      $attr.attribute(
+                                        "title",
+                                        "Animation speed",
+                                      ),
+                                      listPrepend(
+                                        $event.on_input(
+                                          (var0) => {
+                                            return new SetSpeed(var0);
+                                          },
+                                        ),
+                                        $List$Empty$const,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      $List$Empty$const,
+                    ),
                   ),
-                  listPrepend($html.text("animate"), $List$Empty$const),
                 ),
-                $List$Empty$const,
+                listPrepend(
+                  $html.button(
+                    listPrepend(
+                      $attr.class$("studio-chip active"),
+                      listPrepend(
+                        $attr.attribute(
+                          "title",
+                          "Play the reveal animation from the start",
+                        ),
+                        listPrepend(
+                          $event.on_click(Msg$Animate$const),
+                          $List$Empty$const,
+                        ),
+                      ),
+                    ),
+                    listPrepend($html.text("animate"), $List$Empty$const),
+                  ),
+                  $List$Empty$const,
+                ),
               ),
             ),
           ),
@@ -3246,16 +3117,13 @@ function view_studio_toolbar(model) {
                   listPrepend(
                     $html.text(
                       (() => {
-                        let $ = is_readonly(model);
-                        let $1 = model.tool;
-                        if ($) {
-                          return "Starter library is read-only · copy to a new canvas to edit";
-                        } else if ($1 instanceof $studio.ToolFree) {
+                        let $ = model.tool;
+                        if ($ instanceof $studio.ToolFree) {
                           return "Drag on the canvas to free-draw · morph/speed still apply";
-                        } else if ($1 instanceof $studio.ToolSelect) {
+                        } else if ($ instanceof $studio.ToolSelect) {
                           return "Click a shape to edit color, fill, or layer order";
                         } else {
-                          return "Click to place · morph resizes/spins · loop replays reveal";
+                          return "Click to place · morph resizes/spins · press Animate to replay";
                         }
                       })(),
                     ),
@@ -3365,7 +3233,7 @@ export function view(model) {
       $html.div(
         listPrepend($attr.class$("code-col"), $List$Empty$const),
         listPrepend(
-          $editor.view_panel(Msg$ToggleCode$const, is_readonly(model)),
+          $editor.view_panel(Msg$ToggleCode$const, false),
           $List$Empty$const,
         ),
       ),
@@ -3391,15 +3259,15 @@ export function main() {
       "let_assert",
       FILEPATH,
       "app",
-      1314,
+      1256,
       "main",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 39687,
-        end: 39736,
-        pattern_start: 39698,
-        pattern_end: 39703
+        start: 37480,
+        end: 37529,
+        pattern_start: 37491,
+        pattern_end: 37496
       }
     )
   }

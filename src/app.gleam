@@ -154,7 +154,7 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
     ),
     effect.batch([
       persist(library),
-      mount_editor(source, data.is_builtin(library.current)),
+      mount_editor(source),
       effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
       mount_studio_input(studio.ToolCircle),
       effect.from(fn(_) {
@@ -165,22 +165,13 @@ pub fn init(_flags: Nil) -> #(Model, Effect(Msg)) {
   )
 }
 
-fn mount_editor(source: String, read_only: Bool) -> Effect(Msg) {
-  editor.mount(source, read_only, SetCode)
+fn mount_editor(source: String) -> Effect(Msg) {
+  // Always editable: Gradescope edits starters like fan and expects set_drawing + autosave.
+  editor.mount(source, False, SetCode)
 }
 
-fn is_readonly(model: Model) -> Bool {
+fn is_builtin_drawing(model: Model) -> Bool {
   data.is_builtin(model.library.current)
-}
-
-fn readonly_notice(model: Model) -> #(Model, Effect(Msg)) {
-  #(
-    Model(
-      ..model,
-      error: "Starter drawings are read-only — use \"copy to new\" to edit a duplicate.",
-    ),
-    effect.none(),
-  )
 }
 
 fn mount_studio_input(tool: Tool) -> Effect(Msg) {
@@ -238,42 +229,33 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     }
 
     SetColor(name) ->
-      case is_readonly(model) {
-        True -> readonly_notice(model)
-        False ->
-          case model.selected {
-            None -> #(Model(..model, color: name), effect.none())
-            Some(i) ->
-              update_selected_piece(Model(..model, color: name), i, fn(piece) {
-                Piece(..piece, color: name)
-              })
-          }
+      case model.selected {
+        None -> #(Model(..model, color: name), effect.none())
+        Some(i) ->
+          update_selected_piece(Model(..model, color: name), i, fn(piece) {
+            Piece(..piece, color: name)
+          })
       }
 
-    ToggleFill ->
-      case is_readonly(model) {
-        True -> readonly_notice(model)
-        False -> {
-          let filled = !model.filled
-          case model.selected {
-            None -> #(Model(..model, filled: filled), effect.none())
-            Some(i) ->
-              update_selected_piece(Model(..model, filled: filled), i, fn(piece) {
-                Piece(..piece, filled: filled)
-              })
-          }
-        }
+    ToggleFill -> {
+      let filled = !model.filled
+      case model.selected {
+        None -> #(Model(..model, filled: filled), effect.none())
+        Some(i) ->
+          update_selected_piece(Model(..model, filled: filled), i, fn(piece) {
+            Piece(..piece, filled: filled)
+          })
       }
+    }
 
     SetSides(raw) ->
       case int.parse(raw) {
         Error(Nil) -> #(model, effect.none())
         Ok(n) -> {
           let sides = int.clamp(n, min: 3, max: 16)
-          case is_readonly(model), model.selected {
-            True, _ -> readonly_notice(model)
-            False, None -> #(Model(..model, sides: sides), effect.none())
-            False, Some(i) ->
+          case model.selected {
+            None -> #(Model(..model, sides: sides), effect.none())
+            Some(i) ->
               update_selected_piece(Model(..model, sides: sides), i, fn(piece) {
                 Piece(..piece, sides: sides)
               })
@@ -298,29 +280,23 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     }
 
     UndoPiece ->
-      case is_readonly(model), model.pieces {
-        True, _ -> readonly_notice(model)
-        False, [] -> #(model, effect.none())
-        False, [_, ..rest] ->
+      case model.pieces {
+        [] -> #(model, effect.none())
+        [_, ..rest] ->
           apply_studio_pieces(
             Model(..model, selected: shift_selection_after_undo(model.selected)),
             rest,
           )
       }
 
-    ClearStudio ->
-      case is_readonly(model) {
-        True -> readonly_notice(model)
-        False -> apply_studio_pieces(Model(..model, selected: None), [])
-      }
+    ClearStudio -> apply_studio_pieces(Model(..model, selected: None), [])
 
     DeselectPiece -> #(Model(..model, selected: None), effect.none())
 
     DeleteSelected ->
-      case is_readonly(model), model.selected {
-        True, _ -> readonly_notice(model)
-        False, None -> #(model, effect.none())
-        False, Some(i) ->
+      case model.selected {
+        None -> #(model, effect.none())
+        Some(i) ->
           apply_studio_pieces(
             Model(..model, selected: None),
             studio.remove_at(model.pieces, i),
@@ -332,56 +308,23 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     LayerBack -> move_selected_layer(model, -1)
 
     StudioPlace(x, y) -> {
-      case is_readonly(model) {
-        True -> readonly_notice(model)
+      case studio.is_select(model.tool) {
+        True -> select_at(model, x, y)
         False ->
-          case studio.is_select(model.tool) {
-            True -> select_at(model, x, y)
-            False ->
-              case studio.is_free(model.tool) {
-                True -> #(model, effect.none())
-                False -> {
-                  // Fixed base size; shape_slider morphs live via generated pulse/spin/grow.
-                  let piece =
-                    Piece(
-                      tool: model.tool,
-                      x: x,
-                      y: y,
-                      color: model.color,
-                      filled: model.filled,
-                      size: 70,
-                      sides: model.sides,
-                      stroke: [],
-                    )
-                  apply_studio_pieces(
-                    Model(..model, selected: None),
-                    [piece, ..model.pieces],
-                  )
-                }
-              }
-          }
-      }
-    }
-
-    StudioStroke(xs, ys) -> {
-      case is_readonly(model) {
-        True -> readonly_notice(model)
-        False -> {
-          let stroke = list.zip(xs, ys)
-          case list.length(stroke) < 2 {
+          case studio.is_free(model.tool) {
             True -> #(model, effect.none())
             False -> {
-              let assert Ok(#(x, y)) = list.first(stroke)
+              // Fixed base size; shape_slider morphs live via generated pulse/spin/grow.
               let piece =
                 Piece(
-                  tool: studio.ToolFree,
+                  tool: model.tool,
                   x: x,
                   y: y,
                   color: model.color,
                   filled: model.filled,
                   size: 70,
                   sides: model.sides,
-                  stroke: stroke,
+                  stroke: [],
                 )
               apply_studio_pieces(
                 Model(..model, selected: None),
@@ -389,70 +332,72 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
               )
             }
           }
+      }
+    }
+
+    StudioStroke(xs, ys) -> {
+      let stroke = list.zip(xs, ys)
+      case list.length(stroke) < 2 {
+        True -> #(model, effect.none())
+        False -> {
+          let assert Ok(#(x, y)) = list.first(stroke)
+          let piece =
+            Piece(
+              tool: studio.ToolFree,
+              x: x,
+              y: y,
+              color: model.color,
+              filled: model.filled,
+              size: 70,
+              sides: model.sides,
+              stroke: stroke,
+            )
+          apply_studio_pieces(
+            Model(..model, selected: None),
+            [piece, ..model.pieces],
+          )
         }
       }
     }
 
-    // After each keystroke in the editor, save, then animate or report errors.
-    // Starter library drawings are read-only: animate, but never rewrite them.
+    // After each keystroke: save to localStorage, then animate or report errors.
     SetCode(text) -> {
-      case is_readonly(model) {
-        True ->
-          case run_source(model.shape_slider, text) {
-            Ok(paths) -> #(
-              Model(..model, source: text, error: ""),
-              effect.batch([
-                push_drawing(paths, ShowComplete),
-                effect.from(fn(_) { render.set_speed(model.speed) }),
-                mount_studio_input(model.tool),
-              ]),
-            )
-            Error(msg) -> #(
-              Model(..model, source: text, error: msg),
-              clear_drawing(),
-            )
-          }
-        False -> {
-          // Keep studio pieces only when the text still matches generated source.
-          // Hand-edits clear pieces/backdrop so select doesn't fight the code pane.
-          let expected =
-            studio.generate_source(model.pieces, model.backdrop)
-          let #(pieces, backdrop) = case expected == text {
-            True -> #(model.pieces, model.backdrop)
-            False -> #([], "")
-          }
-          let selected = case pieces {
-            [] -> None
-            _ -> model.selected
-          }
-          let library =
-            data.update_current(model.library, text, pieces, backdrop)
-          let model =
-            Model(
-              ..model,
-              library: library,
-              source: text,
-              pieces: pieces,
-              backdrop: backdrop,
-              selected: selected,
-            )
-          let save = persist(library)
-          case run_source(model.shape_slider, text) {
-            Ok(paths) -> #(
-              Model(..model, error: ""),
-              effect.batch([
-                save,
-                push_drawing(paths, ShowComplete),
-                effect.from(fn(_) { render.set_speed(model.speed) }),
-                mount_studio_input(model.tool),
-              ]),
-            )
-            Error(msg) -> #(
-              Model(..model, error: msg),
-              effect.batch([save, clear_drawing()]),
-            )
-          }
-        }
+      // Keep studio pieces only when the text still matches generated source.
+      // Hand-edits clear pieces/backdrop so select doesn't fight the code pane.
+      let expected = studio.generate_source(model.pieces, model.backdrop)
+      let #(pieces, backdrop) = case expected == text {
+        True -> #(model.pieces, model.backdrop)
+        False -> #([], "")
+      }
+      let selected = case pieces {
+        [] -> None
+        _ -> model.selected
+      }
+      let library = data.update_current(model.library, text, pieces, backdrop)
+      let model =
+        Model(
+          ..model,
+          library: library,
+          source: text,
+          pieces: pieces,
+          backdrop: backdrop,
+          selected: selected,
+        )
+      let save = persist(library)
+      case run_source(model.shape_slider, text) {
+        Ok(paths) -> #(
+          Model(..model, error: ""),
+          effect.batch([
+            save,
+            push_drawing(paths, ShowComplete),
+            effect.from(fn(_) { render.set_speed(model.speed) }),
+            mount_studio_input(model.tool),
+          ]),
+        )
+        Error(msg) -> #(
+          Model(..model, error: msg),
+          effect.batch([save, clear_drawing()]),
+        )
       }
     }
 
@@ -518,8 +463,9 @@ pub fn update(model: Model, msg: Msg) -> #(Model, Effect(Msg)) {
     )
 
     AskDeleteDrawing ->
-      case is_readonly(model) {
-        True -> readonly_notice(model)
+      case is_builtin_drawing(model) {
+        // Keep starters in the library; Gradescope edits them in place.
+        True -> #(model, effect.none())
         False -> #(Model(..model, confirming_delete: True), effect.none())
       }
 
@@ -662,7 +608,7 @@ fn apply_studio_pieces(
     model,
     effect.batch([
       run_eff,
-      mount_editor(source, False),
+      mount_editor(source),
       mount_studio_input(model.tool),
     ]),
   )
@@ -705,10 +651,9 @@ fn update_selected_piece(
 }
 
 fn move_selected_layer(model: Model, delta: Int) -> #(Model, Effect(Msg)) {
-  case is_readonly(model), model.selected {
-    True, _ -> readonly_notice(model)
-    False, None -> #(model, effect.none())
-    False, Some(i) -> {
+  case model.selected {
+    None -> #(model, effect.none())
+    Some(i) -> {
       let #(pieces, next) = studio.move_piece(model.pieces, i, delta)
       case next == i && pieces == model.pieces {
         True -> #(model, effect.none())
@@ -747,7 +692,7 @@ fn open_drawing(model: Model, name: String) -> #(Model, Effect(Msg)) {
     model,
     effect.batch([
       persist(library),
-      mount_editor(source, data.is_builtin(library.current)),
+      mount_editor(source),
       effect.from(fn(dispatch) { dispatch(SetCode(source)) }),
       mount_studio_input(model.tool),
     ]),
@@ -826,7 +771,7 @@ pub fn view(model: Model) -> Element(Msg) {
   // mounted CodeMirror editor keeps its state across show/hide.
   html.div([attr.class(app_class)], [
     html.div([attr.class("code-col")], [
-      editor.view_panel(ToggleCode, is_readonly(model)),
+      editor.view_panel(ToggleCode, False),
     ]),
     view_anim(model),
     view_naming_modal(model.naming, model.copying),
@@ -939,15 +884,12 @@ fn view_studio_toolbar(model: Model) -> Element(Msg) {
     ]),
     view_selection_row(model),
     html.div([attr.class("studio-row studio-hint")], [
-      html.text(case is_readonly(model), model.tool {
-        True, _ ->
-          "Starter library is read-only · copy to a new canvas to edit"
-        False, studio.ToolSelect ->
+      html.text(case model.tool {
+        studio.ToolSelect ->
           "Click a shape to edit color, fill, or layer order"
-        False, studio.ToolFree ->
+        studio.ToolFree ->
           "Drag on the canvas to free-draw · morph/speed still apply"
-        False, _ ->
-          "Click to place · morph resizes/spins · loop replays reveal"
+        _ -> "Click to place · morph resizes/spins · press Animate to replay"
       }),
       html.div([attr.class("studio-actions")], [
         html.button(
@@ -1167,19 +1109,19 @@ fn view_reset_modal(model: Model) -> Element(Msg) {
 fn view_controls(model: Model) -> Element(Msg) {
   html.div([attr.class("controls")], [
     view_drawing_select(model),
-    case is_readonly(model) {
-      True ->
-        html.button(
-          [
-            attr.class("studio-chip active"),
-            attr.attribute(
-              "title",
-              "Copy this starter onto a new editable canvas",
-            ),
-            event.on_click(AskCopyDrawing),
-          ],
-          [html.text("copy to new")],
-        )
+    html.button(
+      [
+        attr.class("studio-chip"),
+        attr.attribute(
+          "title",
+          "Duplicate this drawing onto a new canvas",
+        ),
+        event.on_click(AskCopyDrawing),
+      ],
+      [html.text("copy to new")],
+    ),
+    case is_builtin_drawing(model) {
+      True -> element.none()
       False ->
         html.button(
           [

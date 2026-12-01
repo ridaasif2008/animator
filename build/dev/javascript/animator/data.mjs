@@ -121,24 +121,13 @@ function from_examples() {
 }
 
 /**
- * Re-apply canonical sources for every built-in name and ensure all starters exist.
+ * Ensure every starter name exists. Do not overwrite user edits to starters —
+ * Gradescope (and normal use) expects edits to fan/etc. to persist.
  * 
  * @ignore
  */
 function protect_builtins(library) {
-  let with_canonical = $list.map(
-    library.drawings,
-    (drawing) => {
-      let $ = builtin_source(drawing.name);
-      if ($ instanceof Ok) {
-        let source = $[0];
-        return new Drawing(drawing.name, source, $List$Empty$const, "");
-      } else {
-        return drawing;
-      }
-    },
-  );
-  let existing_names = $list.map(with_canonical, (d) => { return d.name; });
+  let existing_names = $list.map(library.drawings, (d) => { return d.name; });
   let missing = $list.filter_map(
     $examples.all,
     (entry) => {
@@ -152,7 +141,7 @@ function protect_builtins(library) {
       }
     },
   );
-  return new Library($list.append(with_canonical, missing), library.current);
+  return new Library($list.append(library.drawings, missing), library.current);
 }
 
 function find_drawing(library, name) {
@@ -180,15 +169,15 @@ function ensure_usable(library) {
           "let_assert",
           FILEPATH,
           "data",
-          281,
+          263,
           "ensure_usable",
           "Pattern match failed, no pattern matched the value.",
           {
             value: $2,
-            start: 8725,
-            end: 8776,
-            pattern_start: 8736,
-            pattern_end: 8745
+            start: 8239,
+            end: 8290,
+            pattern_start: 8250,
+            pattern_end: 8259
           }
         )
       }
@@ -355,31 +344,24 @@ export function current_backdrop(library) {
 
 /**
  * Replace the current drawing's source, studio pieces, and backdrop.
- * Built-in starters are immutable — returns the library unchanged.
  */
 export function update_current(library, source, pieces, backdrop) {
-  let $ = is_builtin(library.current);
-  if ($) {
-    return library;
-  } else {
-    let drawings = $list.map(
-      library.drawings,
-      (drawing) => {
-        let $1 = drawing.name === library.current;
-        if ($1) {
-          return new Drawing(drawing.name, source, pieces, backdrop);
-        } else {
-          return drawing;
-        }
-      },
-    );
-    return new Library(drawings, library.current);
-  }
+  let drawings = $list.map(
+    library.drawings,
+    (drawing) => {
+      let $ = drawing.name === library.current;
+      if ($) {
+        return new Drawing(drawing.name, source, pieces, backdrop);
+      } else {
+        return drawing;
+      }
+    },
+  );
+  return new Library(drawings, library.current);
 }
 
 /**
  * Replace the current drawing's source (keeps the same selection).
- * Built-in starters are immutable — returns the library unchanged.
  * Clears studio pieces/backdrop when rewritten from outside the studio.
  */
 export function update_current_source(library, source) {

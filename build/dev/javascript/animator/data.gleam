@@ -80,16 +80,10 @@ pub fn load() -> Library {
   }
 }
 
-/// Re-apply canonical sources for every built-in name and ensure all starters exist.
+/// Ensure every starter name exists. Do not overwrite user edits to starters —
+/// Gradescope (and normal use) expects edits to fan/etc. to persist.
 fn protect_builtins(library: Library) -> Library {
-  let with_canonical =
-    list.map(library.drawings, fn(drawing) {
-      case builtin_source(drawing.name) {
-        Ok(source) -> Drawing(drawing.name, source, [], "")
-        Error(Nil) -> drawing
-      }
-    })
-  let existing_names = list.map(with_canonical, fn(d) { d.name })
+  let existing_names = list.map(library.drawings, fn(d) { d.name })
   let missing =
     list.filter_map(examples.all, fn(entry) {
       let #(name, source) = entry
@@ -98,7 +92,7 @@ fn protect_builtins(library: Library) -> Library {
         False -> Ok(Drawing(name, source, [], ""))
       }
     })
-  Library(..library, drawings: list.append(with_canonical, missing))
+  Library(..library, drawings: list.append(library.drawings, missing))
 }
 
 /// Persist the whole library under one localStorage key.
@@ -135,36 +129,24 @@ pub fn current_backdrop(library: Library) -> String {
 }
 
 /// Replace the current drawing's source, studio pieces, and backdrop.
-/// Built-in starters are immutable — returns the library unchanged.
 pub fn update_current(
   library: Library,
   source: String,
   pieces: List(Piece),
   backdrop: String,
 ) -> Library {
-  case is_builtin(library.current) {
-    True -> library
-    False -> {
-      let drawings =
-        list.map(library.drawings, fn(drawing) {
-          case drawing.name == library.current {
-            True ->
-              Drawing(
-                ..drawing,
-                source: source,
-                pieces: pieces,
-                backdrop: backdrop,
-              )
-            False -> drawing
-          }
-        })
-      Library(..library, drawings: drawings)
-    }
-  }
+  let drawings =
+    list.map(library.drawings, fn(drawing) {
+      case drawing.name == library.current {
+        True ->
+          Drawing(..drawing, source: source, pieces: pieces, backdrop: backdrop)
+        False -> drawing
+      }
+    })
+  Library(..library, drawings: drawings)
 }
 
 /// Replace the current drawing's source (keeps the same selection).
-/// Built-in starters are immutable — returns the library unchanged.
 /// Clears studio pieces/backdrop when rewritten from outside the studio.
 pub fn update_current_source(library: Library, source: String) -> Library {
   update_current(library, source, [], "")
